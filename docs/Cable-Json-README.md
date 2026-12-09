@@ -61,10 +61,10 @@ see what each end of the cable is plugged into.
 
 **Node scope.** On multi-node systems, an end of a cable can be tagged with the
 node it connects to (see [4.8](#48-node-node-scope)). Tagging is per end, so a
-cable can connect to one node (the other end being, for example, a switch
-board) or to two different nodes. The tag is used when cables are validated for
-a scope: a node scope validates only the cables that have an end on that node,
-and the system scope validates all cables of the type.
+cable can connect to one node (the other end being, for example, a switch board)
+or to two different nodes. The tag is used when cables are validated for a
+scope: a node scope validates only the cables that have an end on that node, and
+the system scope validates all cables of the type.
 
 ---
 
@@ -323,9 +323,7 @@ Both ends use exactly the same fields.
 | Field            | Type   | Required      | Description                                                                                                                                                                                                                                 |
 | ---------------- | ------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `inventory_Path` | string | **Mandatory** | D-Bus object path for this end. It **must** be the cable's `inventory_Path` with `/uplink` or `/downlink` appended. For a cable at `/xyz/openbmc_project/inventory/cables/cdfp0`, the ends are `.../cdfp0/uplink` and `.../cdfp0/downlink`. |
-
-| `node`           | string | Optional      | Node this end connects to, used to decide which cables a node scope covers. Omit it for an end that is not on a node, for example a switch board end. See [4.8](#48-node-node-scope).                                                      |
-
+| `node`           | string | Optional      | Node this end connects to, used to decide which cables a node scope covers. Omit it for an end that is not on a node, for example a switch board end. See [4.8](#48-node-node-scope).                                                       |
 | `eeprom`         | string | Optional      | Path to an EEPROM holding VPD for **this end only**.                                                                                                                                                                                        |
 | `presence`       | object | Optional      | GPIO used to detect whether this specific end is present. See [4.6](#46-presence-uplink--downlink-level).                                                                                                                                   |
 | `association`    | object | Optional      | Links this end to another inventory item (port, connector, chassis). See [4.7](#47-association).                                                                                                                                            |
@@ -373,16 +371,16 @@ On a multi-node system, tag each end of a cable that connects to a node with
 `node`. It is used when cables are validated for a scope, to decide which cables
 a node scope covers. It does not change how the cable is published.
 
-| Field  | Type   | Required | Description                                                                                                                                                                                                       |
-| ------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field  | Type   | Required | Description                                                                                                                                                                                                |
+| ------ | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `node` | string | Optional | Number of the node this end connects to (`"0"`, `"1"`, ...). It sits directly inside `uplink` or `downlink`. Omit it for an end that is not on a node, for example an end that connects to a switch board. |
 
 How the scope selects cables:
 
-| Scope requested | Cables validated                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| system          | All cables of the cable type, whether or not they have a `node` tag.                       |
-| node `N`        | Every cable where the `uplink` or the `downlink` has `node` equal to `N`.                  |
+| Scope requested | Cables validated                                                          |
+| --------------- | ------------------------------------------------------------------------- |
+| system          | All cables of the cable type, whether or not they have a `node` tag.      |
+| node `N`        | Every cable where the `uplink` or the `downlink` has `node` equal to `N`. |
 
 The tag is per end, not per cable, so both layouts are described the same way.
 
