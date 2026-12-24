@@ -1,8 +1,15 @@
 #pragma once
 
+#include "error_code.hpp"
+#include "types.hpp"
+
+#include <expected>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace cable
 {
@@ -13,7 +20,8 @@ namespace cable
  *
  * The JSON is parsed and validated once, in the constructor, and held for
  * the lifetime of the object. Other components obtain it through
- * getParsedJson().
+ * getParsedJson(). The cable map is built once, in the constructor, by cable
+ * type followed by scope.
  */
 class ConfigMgr
 {
@@ -62,7 +70,54 @@ class ConfigMgr
         return parsedCableJson;
     }
 
+    /**
+     * @brief Get the cables of a given cable type for a given scope.
+     *
+     * Every cable is part of the system scope. A cable is also part of the
+     * scope "com.ibm.Cables.Scope.Node<N>" when the 'node' field of its
+     * 'uplink' or 'downlink' is N. A cable with ends on two different nodes
+     * is returned for both node scopes. A cable with no 'node' on either end
+     * is returned for the system scope only.
+     *
+     * @param[in] cableType Cable type, i.e. the top-level JSON key (e.g.
+     *                      "CDFP").
+     * @param[in] scope     Scope string (e.g. "com.ibm.Cables.Scope.Node0").
+     *
+     * @return std::span over the JSON objects of the matching cables, valid
+     *         for the lifetime of this object, or ErrorCode on failure:
+     *           - ErrorCode::INVALID_INPUT – an input is empty.
+     *           - ErrorCode::CABLE_TYPE_NOT_FOUND – the cable type is not in
+     *             the configuration.
+     *           - ErrorCode::SCOPE_NOT_FOUND – the cable type has no cables in
+     *             the scope.
+     */
+    std::expected<std::span<const nlohmann::json>, ErrorCode>
+        getCablesByTypeAndScope(const std::string& cableType,
+                                const std::string& scope) const noexcept;
+
   private:
+    /**
+     * @brief Build the cable map from the validated JSON.
+     *
+     * @note The map organizes cables by cable type followed by scope based on
+     *       the optional 'node' field present in the uplink and downlink
+     *       endpoints of each cable in the JSON configuration.
+     */
+    void buildCableMap();
+
+    /**
+     * @brief Populate the cable map with a list of cable definitions.
+     *
+     * @note Adds cables under the system scope, as well as under the specific
+     *       node scope determined by the optional 'node' field of each cable
+     *       end (uplink and downlink).
+     *
+     * @param[in] cableType   Cable type the cables belong to.
+     * @param[in] cableArray  Array of validated cable JSON objects.
+     */
+    void populateCableMap(const std::string& cableType,
+                          const nlohmann::json& cableArray);
+
     /**
      * @brief Validate an array of cable JSON objects.
      *
@@ -80,6 +135,9 @@ class ConfigMgr
     void validateMandatoryTags(const nlohmann::json& cableJson) const;
 
     nlohmann::json parsedCableJson;
+
+    // Cable map: cable JSON objects by cable type, followed by scope.
+    types::CableTopologyMap cableTopologyMap;
 };
 
 } // namespace cable

@@ -6,10 +6,6 @@
 
 #include <sys/wait.h>
 
-#include <gpiod.hpp>
-#include <phosphor-logging/lg2.hpp>
-#include <sdbusplus/bus.hpp>
-
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -18,7 +14,10 @@
 #include <cstring>
 #include <expected>
 #include <format>
+#include <gpiod.hpp>
 #include <memory>
+#include <phosphor-logging/lg2.hpp>
+#include <sdbusplus/bus.hpp>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -58,7 +57,9 @@ inline std::string_view getErrorCodeMsg(const ErrorCode& code) noexcept
              "failed to read or parse fieldmode u-boot variable"},
             {ErrorCode::VPD_MODE_READ_FAILED,
              "failed to read or parse vpdmode u-boot variable"},
-            {ErrorCode::UBOOT_VARIABLE_NOT_FOUND, "u-boot variable not found"}};
+            {ErrorCode::UBOOT_VARIABLE_NOT_FOUND, "u-boot variable not found"},
+            {ErrorCode::CABLE_TYPE_NOT_FOUND, "requested cable type not found"},
+            {ErrorCode::SCOPE_NOT_FOUND, "no cables found in requested scope"}};
 
     if (const auto it = errorCodeMessages.find(code);
         it != errorCodeMessages.end())
@@ -148,6 +149,49 @@ inline std::expected<std::string, ErrorCode> getBmcRole() noexcept
 }
 
 /**
+ * @brief Publish properties under PIM through its Notify API.
+ *
+ * The object paths in the map are full inventory paths. PIM expects them
+ * relative to the inventory root, so the root prefix is removed here.
+ *
+ * @param[in] objectMap  Object, its interface and data.
+ *
+ * @return true on success, false on failure (the reason is logged).
+ */
+inline bool callPIM(types::ObjectMap&& objectMap) noexcept
+{
+    try
+    {
+        const std::string_view root{constants::pimRootPath};
+
+        types::ObjectMap relativeMap;
+        for (auto& [path, interfaces] : objectMap)
+        {
+            std::string pathStr = path.str;
+            if (pathStr.starts_with(root))
+            {
+                pathStr.erase(0, root.size());
+            }
+            relativeMap.emplace(sdbusplus::message::object_path(pathStr),
+                                std::move(interfaces));
+        }
+
+        auto bus = sdbusplus::bus::new_default();
+        auto method = bus.new_method_call(
+            constants::pimService, constants::pimRootPath,
+            constants::pimInterface, constants::pimNotifyMethod);
+        method.append(relativeMap);
+        bus.call(method);
+    }
+    catch (const std::exception& e)
+    {
+        lg2::error("PIM Notify call failed: {ERR}", "ERR", e.what());
+        return false;
+    }
+    return true;
+}
+
+/**
  * @brief Get this BMC's position from the inventory.
  *
  * @return BMC position on success, INVALID_VALUE on failure.
@@ -191,8 +235,8 @@ inline types::BmcPosition getBmcPosition() noexcept
  * @return GPIO value (0/1) on success, or ErrorCode on failure
  *
  */
-inline std::expected<int, ErrorCode> readGpioVal(
-    const std::string& gpioName) noexcept
+inline std::expected<int, ErrorCode>
+    readGpioVal(const std::string& gpioName) noexcept
 {
     if (gpioName.empty())
     {
@@ -252,8 +296,8 @@ inline void toLower(std::string& string) noexcept
  * with any other non-zero status, or ErrorCode::STANDARD_EXCEPTION on an
  * unexpected exception.
  */
-inline std::expected<std::vector<std::string>, ErrorCode> executeCmd(
-    const std::string& command) noexcept
+inline std::expected<std::vector<std::string>, ErrorCode>
+    executeCmd(const std::string& command) noexcept
 {
     try
     {
